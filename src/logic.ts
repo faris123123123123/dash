@@ -5,6 +5,18 @@ const SHAPES=['#','##','#/#','###','#/#/#','##/##','#./##','.#/##','###/.#.','##
 export const toPiece=(s:string,color=1):Piece=>({color,cells:s.split('/').flatMap((r,y)=>[...r].flatMap((c,x)=>c==='#'?[[x,y] as [number,number]]:[]))})
 export const fits=(b:Board,p:Piece,x:number,y:number)=>p.cells.every(([dx,dy])=>{const a=x+dx,c=y+dy;return a>=0&&a<N&&c>=0&&c<N&&!b[c*N+a]})
 export const canPlace=(b:Board,p:Piece)=>b.some((_,i)=>fits(b,p,i%N,Math.floor(i/N)))
+export function nearestPlacement(b:Board,p:Piece,x:number,y:number,maxDistance=1.5){
+  if(fits(b,p,x,y))return {x,y}
+  let best:{x:number;y:number;distance:number}|null=null
+  const width=Math.max(...p.cells.map(([dx])=>dx))+1
+  const height=Math.max(...p.cells.map(([,dy])=>dy))+1
+  for(let py=0;py<=N-height;py++)for(let px=0;px<=N-width;px++){
+    if(!fits(b,p,px,py))continue
+    const distance=(px-x)**2+(py-y)**2
+    if(distance<=(maxDistance**2)&&(!best||distance<best.distance))best={x:px,y:py,distance}
+  }
+  return best?{x:best.x,y:best.y}:null
+}
 export function deal(b:Board,rnd=Math.random):Piece[]{
   const all=SHAPES.map(s=>toPiece(s))
   const pick=(l:Piece[])=>({...l[Math.floor(rnd()*l.length)],color:1+Math.floor(rnd()*4)})

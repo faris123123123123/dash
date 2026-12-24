@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {N,Piece,deal,place,fits,canPlace} from './logic'
+import {N,Piece,deal,place,canPlace,nearestPlacement} from './logic'
 import {sfx,alarm,unlock,setSoundOn} from './audio'
 import CinematicIntro from './intro'
 import FarisCompanion from './FarisCompanion'
@@ -38,10 +38,15 @@ function App(){
     // Full-screen layer: every beam starts at Faris's palm, then sweeps its line.
     const shoot=(ms:number)=>{
       const o=beams.current,c=o?.getContext('2d');if(!o||!c)return
+      if(!fx?.hit.size||ms>=800){
+        if(ms>=800&&o.width&&o.height){c.save();c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,o.width,o.height);c.restore()}
+        return
+      }
       const dpr=Math.min(devicePixelRatio||1,2),W=innerWidth,H=innerHeight
-      o.width=W*dpr;o.height=H*dpr;c.setTransform(dpr,0,0,dpr,0,0)
+      if(o.width!==W*dpr||o.height!==H*dpr){o.width=W*dpr;o.height=H*dpr}
+      c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H)
       const faris=document.querySelector('.faris'),board=cv.current
-      if(!fx?.hit.size||!faris||!board||ms>=800)return
+      if(!faris||!board)return
       const f=faris.getBoundingClientRect(),r=board.getBoundingClientRect(),cell=r.width/N
       const flip=matchMedia('(orientation:landscape) and (max-height:600px)').matches
       const hx=f.left+f.width*(flip?1-HAND.x:HAND.x),hy=f.top+f.height*HAND.y
@@ -64,12 +69,20 @@ function App(){
       c.fillStyle=orb;c.fillRect(hx-size,hy-size,size*2,size*2)
     }
     const draw=(now:number)=>{
-      const ms=now-t0,b=fx?(ms<560?fx.placed:fx.board):g.board
+      const ms=now-t0,clear=ease(Math.min(1,Math.max(0,(ms-360)/390)))
+      const b=fx?(fx.hit.size?(ms<750?fx.placed:fx.board):fx.board):g.board
       ctx.clearRect(0,0,480,480);b.forEach((v,i)=>{const x=i%N,y=Math.floor(i/N);cell(x,y,COL[0])
-        if(v)cell(x,y,fx?.hit.has(i)&&ms>430?'#ffffff':COL[v],fx?.added.includes(i)?Math.max(.4,back(Math.min(1,ms/240))):1)})
+        if(v){
+          const hit=!!fx?.hit.has(i),progress=hit?clear:0
+          ctx.globalAlpha=1-progress
+          const pop=fx?.added.includes(i)?Math.max(.08,back(Math.min(1,ms/240))):1
+          cell(x,y,hit&&progress>.65?'#ffffff':COL[v],pop*(1-progress*.78))
+          ctx.globalAlpha=1
+        }})
       const h=target()
-      if(h){const ok=fits(g.board,h.p,h.x,h.y);h.p.cells.forEach(([a,c])=>cell(h.x+a,h.y+c,ok?COL[h.p.color]+'99':'#ff385c88'))}
-      if(fx&&ms>560&&ms<850)fx.hit.forEach(i=>{const x=i%N*S+30,y=Math.floor(i/N)*S+30,d=(ms-560)/5,z=12*(1-(ms-560)/290)
+      if(h){const snapped=nearestPlacement(g.board,h.p,h.x,h.y),x=snapped?.x??h.x,y=snapped?.y??h.y
+        h.p.cells.forEach(([a,c])=>cell(x+a,y+c,snapped?COL[h.p.color]+'99':'#ff385c88'))}
+      if(fx&&ms>520&&ms<850)fx.hit.forEach(i=>{const x=i%N*S+30,y=Math.floor(i/N)*S+30,d=(ms-520)/5,z=12*(1-(ms-520)/330)
         ctx.fillStyle='#ffd9f6';for(const [a,c] of [[1,1],[-1,1],[1,-1],[-1,-1]])ctx.fillRect(x+a*d,y+c*d,z,z)})
       shoot(ms)
       if(fx&&ms>=(fx.hit.size?850:300)){shoot(9999);setFx(null);return}
@@ -92,10 +105,11 @@ function App(){
   },[])
   const drop=(position=drag)=>{
     const h=target(position);setDrag(null);if(!h)return
-    const r=place(g.board,h.p,h.x,h.y,g.combo);if(!r)return
+    const snapped=nearestPlacement(g.board,h.p,h.x,h.y);if(!snapped)return
+    const r=place(g.board,h.p,snapped.x,snapped.y,g.combo);if(!r)return
     const tray=g.tray.map((p,i)=>i===drag!.i?null:p),score=g.score+r.points
     setG({board:r.board,score,combo:r.combo,tray:tray.some(Boolean)?tray:deal(r.board)})
-    setFx({...r,added:h.p.cells.map(([x,y])=>(h.y+y)*N+h.x+x)});sfx(r.hit.size?'clear':'place');if(r.combo>1||r.rows.length+r.cols.length>1)sfx('combo')
+    setFx({...r,added:h.p.cells.map(([x,y])=>(snapped.y+y)*N+snapped.x+x)});sfx(r.hit.size?'clear':'place');if(r.combo>1||r.rows.length+r.cols.length>1)sfx('combo')
     gameEvents.emit('board:danger',{active:r.board.filter(Boolean).length>=40})
     gameEvents.emit('piece:placed',{rows:r.rows.length,columns:r.cols.length,combo:r.combo,score})
     if(score>best){setBest(score);try{localStorage.setItem('dash-best',''+score)}catch{}}

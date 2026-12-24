@@ -1,7 +1,15 @@
 import {expect,test} from 'vitest'
-import {place,toPiece,N} from './logic'
+import {nearestPlacement,place,toPiece,N} from './logic'
 const empty=()=>Array(64).fill(0)
 test('invalid placement',()=>expect(place(empty(),toPiece('##'),7,0,0)).toBeNull())
+test('nearest placement snaps an invalid drop to the closest legal slot',()=>{
+  const b=empty();b[0]=1
+  expect(nearestPlacement(b,toPiece('#'),0,0)).toEqual({x:1,y:0})
+  expect(nearestPlacement(Array(64).fill(1).map((v,i)=>i===0?0:v),toPiece('#'),5,5)).toBeNull()
+})
+test('nearest placement keeps an already valid drop unchanged',()=>{
+  expect(nearestPlacement(empty(),toPiece('##'),2,3)).toEqual({x:2,y:3})
+})
 test('cross clear counts intersection once',()=>{
   const b=empty();for(let i=0;i<N;i++){b[4*N+i]=1;b[i*N+5]=1}b[4*N+5]=0
   const r=place(b,toPiece('#'),5,4,0)!
