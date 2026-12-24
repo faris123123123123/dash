@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {HAND,POSES,images,type Pose} from './poses'
 
 type IntroProps={onComplete:()=>void}
 
@@ -83,74 +84,56 @@ export default function CinematicIntro({onComplete}:IntroProps){
       }
       ctx.globalAlpha=1
 
-      if(t>=1000){
-        const reveal=Math.min(1,(t-1000)/700)
-        const charge=t>=2500?Math.min(1,(t-2500)/1000):0
-        const cx=width*.5,cy=height*.46
-        const scale=reduced?1:.88+reveal*.12
-
-        ctx.save()
-        ctx.translate(cx,cy)
-        ctx.scale(scale,scale)
-        ctx.translate(-cx,-cy)
-        const glow=ctx.createRadialGradient(cx,cy,20,cx,cy,Math.max(120,Math.min(width,height)*.28))
-        glow.addColorStop(0,`rgba(79,216,255,${.18+charge*.48})`)
-        glow.addColorStop(.55,`rgba(100,94,255,${.08+charge*.18})`)
-        glow.addColorStop(1,'rgba(0,0,0,0)')
-        ctx.fillStyle=glow;ctx.fillRect(cx-180,cy-180,360,360)
-        ctx.restore()
-
-        if(t>=2500){
-          ctx.save()
-          ctx.translate(cx,cy)
-          ctx.globalCompositeOperation='lighter'
+      if(t>=900){
+        const unit=Math.min(height*.42,width*.55)/441
+        const cx=width*.45,floor=height*.68
+        const enter=Math.min(1,(t-900)/1200)
+        const charge=Math.min(1,Math.max(0,(t-2500)/1000))
+        const shooting=t>=3500
+        const pose:Pose=shooting?'shoot':'idle'
+        const img=images[pose],h=POSES[pose].h*unit,w=h*(img.width/img.height||.8)
+        // entrance: three hops in from the left, squashing on each landing
+        const hop=reduced?0:Math.abs(Math.sin(enter*Math.PI*3))*(1-enter*.4)
+        const land=enter<1?1-Math.min(1,hop*3):0
+        const crouch=charge>0&&!shooting?charge*.07:0
+        const breathe=enter>=1&&!reduced?Math.sin(t/260)*.012:0
+        const sy=1-land*.08-crouch+breathe,sx=1+land*.08+crouch
+        const recoil=shooting?Math.max(0,1-(t-3500)/300)*18:0
+        const shake=charge>0&&!shooting&&!reduced?Math.sin(t/18)*charge*3:0
+        const x=(reduced?cx:-w+(cx+w)*(1-(1-enter)**3))+shake-recoil
+        const y=floor-hop*height*.11
+        const sprite=(dx:number,alpha:number)=>{ctx.save();ctx.globalAlpha=alpha;ctx.translate(x+dx,y);ctx.scale(sx,sy);ctx.drawImage(img,-w/2,-h,w,h);ctx.restore()}
+        ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(x,floor,w*.36*(1-hop*.4),9,0,0,Math.PI*2);ctx.fill()
+        ctx.imageSmoothingEnabled=false
+        if(enter<1&&!reduced){sprite(-60,.12);sprite(-30,.25)}
+        const palm={x:x+(HAND.x-.5)*w*sx,y:y-(1-HAND.y)*h*sy}
+        const core=shooting?palm:{x,y:y-h*.38}
+        if(charge>0){
+          ctx.save();ctx.globalCompositeOperation='lighter'
           particles.forEach(p=>{
-            const target=t*.001*p.speed+p.angle
-            const radius=(1-charge)*Math.min(width,height)*.42+charge*12
-            const px=Math.cos(target)*radius*p.radius/Math.max(p.radius,.12)
-            const py=Math.sin(target*1.15)*radius*p.radius/Math.max(p.radius,.12)
-            ctx.globalAlpha=.35+charge*.55
-            ctx.fillStyle=p.shade%2?'#82efff':'#b7a8ff'
-            ctx.beginPath();ctx.arc(px,py,p.size*(1+charge),0,Math.PI*2);ctx.fill()
+            const k=(charge*2+p.speed+t*.0009)%1,r=(1-k)*h*.8,a=p.angle+t*.002
+            ctx.globalAlpha=k*charge;ctx.fillStyle=p.shade%2?'#82efff':'#b7a8ff'
+            ctx.fillRect(core.x+Math.cos(a)*r,core.y+Math.sin(a)*r,p.size*2,p.size*2)
           })
-          ctx.strokeStyle=`rgba(111,226,255,${.15+charge*.55})`
-          ctx.lineWidth=2
-          ctx.beginPath();ctx.arc(0,0,70+charge*22,0,Math.PI*2);ctx.stroke()
-          ctx.beginPath();ctx.arc(0,0,48+charge*34,Math.PI*.1,Math.PI*1.9);ctx.stroke()
           ctx.restore()
         }
-
-        if(t>=3500){
-          const blast=Math.min(1,(t-3500)/180)
-          const laserStartX=cx+Math.min(82,width*.09)
-          const laserStartY=cy-18
-          const spread=150+blast*Math.max(width,height)*.9
-          ctx.save()
-          ctx.translate(t%80<4&&!reduced?((t%40)-20)*.12:0,0)
-          ctx.globalCompositeOperation='lighter'
-          ctx.strokeStyle=`rgba(110,230,255,${.18+blast*.45})`
-          ctx.lineWidth=34*blast+12
-          ctx.beginPath();ctx.moveTo(laserStartX,laserStartY);ctx.lineTo(laserStartX+spread,laserStartY-12);ctx.stroke()
-          ctx.strokeStyle=`rgba(205,170,255,${.35+blast*.4})`
-          ctx.lineWidth=14*blast+4
-          ctx.beginPath();ctx.moveTo(laserStartX,laserStartY);ctx.lineTo(laserStartX+spread,laserStartY-12);ctx.stroke()
-          ctx.strokeStyle='#efffff'
-          ctx.lineWidth=3+blast*5
-          ctx.beginPath();ctx.moveTo(laserStartX,laserStartY);ctx.lineTo(laserStartX+spread,laserStartY-12);ctx.stroke()
+        sprite(0,1)
+        if(charge>0){
+          const r=h*(shooting?.16:.04+charge*.11)
+          const orb=ctx.createRadialGradient(core.x,core.y,0,core.x,core.y,r*2)
+          orb.addColorStop(0,'rgba(255,255,255,.95)');orb.addColorStop(.3,'rgba(95,225,255,.6)');orb.addColorStop(1,'rgba(90,80,255,0)')
+          ctx.save();ctx.globalCompositeOperation='lighter';ctx.fillStyle=orb;ctx.fillRect(core.x-r*2,core.y-r*2,r*4,r*4)
+          if(shooting){
+            const len=Math.min(1,(t-3500)/170)*(width-palm.x+40),flick=1+Math.sin(t/25)*.12
+            for(const [th,c] of [[.2,'rgba(90,120,255,.45)'],[.11,'rgba(110,230,255,.85)'],[.045,'#fff']] as [number,string][]){
+              ctx.fillStyle=c;ctx.fillRect(palm.x,palm.y-h*th*flick/2,len,h*th*flick)
+            }
+          }
           ctx.restore()
         }
-
-        if(t>=4000){
-          const transition=(t-4000)/1200
-          const sweep=Math.min(1,transition*1.35)
-          ctx.save()
-          ctx.globalCompositeOperation='lighter'
-          ctx.fillStyle=`rgba(218,238,255,${Math.sin(Math.PI*Math.min(1,transition))*0.95})`
-          ctx.fillRect(0,0,width* Math.min(1,sweep*1.25),height)
-          const fade=Math.max(0,1-Math.max(0,transition-.7)/.3)
-          ctx.fillStyle=`rgba(230,248,255,${fade*.45})`
-          ctx.fillRect(width*.78*Math.sin(Math.min(1,sweep)*Math.PI*.5),0,width*.22,height)
-          ctx.restore()
+        if(t>=4100){
+          ctx.fillStyle=`rgba(226,244,255,${Math.sin(Math.PI*Math.min(1,(t-4100)/1100))})`
+          ctx.fillRect(0,0,width,height)
         }
       }
 
@@ -170,7 +153,6 @@ export default function CinematicIntro({onComplete}:IntroProps){
   return (
     <div className={`cinematic intro-${phase}`} aria-label="Cinematic introduction">
       <canvas ref={canvas}/>
-      <div className="cinematic-faris" aria-hidden="true"/>
       <div className="cinematic-vignette"/>
       <button className={`skip-intro${skipping?' is-skipping':''}`} onClick={finish}>SKIP INTRO</button>
       {phase==='darkness'&&<div className="cinematic-mark">DASH</div>}

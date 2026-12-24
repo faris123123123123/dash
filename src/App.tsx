@@ -5,6 +5,7 @@ import {sfx,alarm,unlock,setSoundOn} from './audio'
 import CinematicIntro from './intro'
 import FarisCompanion from './FarisCompanion'
 import {gameEvents} from './game-events'
+import {HAND} from './poses'
 import './style.css'
 const COL=['#1b2257','#4fd8ff','#ffcc4d','#ff6fae','#8cf07a'],S=60
 const load=()=>{try{return +(localStorage.getItem('dash-best')||0)}catch{return 0}}
@@ -22,6 +23,7 @@ function App(){
   const [drag,setDrag]=useState<{i:number,x:number,y:number,lift:number}|null>(null)
   const [fx,setFx]=useState<Fx|null>(null)
   const cv=useRef<HTMLCanvasElement>(null)
+  const beams=useRef<HTMLCanvasElement>(null)
   const over=!fx&&!g.tray.some(p=>p&&canPlace(g.board,p))
   const target=(position=drag)=>{
     const p=position&&g.tray[position.i];if(!p||!cv.current)return null
@@ -33,23 +35,44 @@ function App(){
     const ctx=cv.current?.getContext('2d');if(!ctx)return
     let id=0;const t0=performance.now()
     const cell=(x:number,y:number,color:string,k=1)=>{const z=(S-6)*k;ctx.fillStyle=color;ctx.fillRect(x*S+(S-z)/2,y*S+(S-z)/2,z,z)}
+    // Full-screen layer: every beam starts at Faris's palm, then sweeps its line.
+    const shoot=(ms:number)=>{
+      const o=beams.current,c=o?.getContext('2d');if(!o||!c)return
+      const dpr=Math.min(devicePixelRatio||1,2),W=innerWidth,H=innerHeight
+      o.width=W*dpr;o.height=H*dpr;c.setTransform(dpr,0,0,dpr,0,0)
+      const faris=document.querySelector('.faris'),board=cv.current
+      if(!fx?.hit.size||!faris||!board||ms>=800)return
+      const f=faris.getBoundingClientRect(),r=board.getBoundingClientRect(),cell=r.width/N
+      const flip=matchMedia('(orientation:landscape) and (max-height:600px)').matches
+      const hx=f.left+f.width*(flip?1-HAND.x:HAND.x),hy=f.top+f.height*HAND.y
+      const charge=Math.min(1,ms/200),fade=ms<650?1:(800-ms)/150
+      c.globalCompositeOperation='lighter';c.lineCap='round';c.globalAlpha=fade
+      const line=(pts:number[][],wd:number)=>{for(const [k,col] of [[1,'rgba(255,79,216,.4)'],[.55,'rgba(110,230,255,.85)'],[.22,'#fff']] as [number,string][]){
+        c.strokeStyle=col;c.lineWidth=wd*k;c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke()}}
+      const reach=Math.min(1,Math.max(0,(ms-200)/150)),sweep=ease(Math.min(1,Math.max(0,(ms-320)/240)))
+      const fire=(sx:number,sy:number,ex:number,ey:number)=>{
+        if(!reach)return
+        const pts=[[hx,hy],[hx+(sx-hx)*reach,hy+(sy-hy)*reach]]
+        if(sweep)pts.push([sx+(ex-sx)*sweep,sy+(ey-sy)*sweep])
+        line(pts,cell*.6*(1+Math.sin(ms/22)*.12))
+      }
+      fx.rows.forEach(i=>{const y=r.top+(i+.5)*cell;fire(flip?r.right:r.left,y,flip?r.left:r.right,y)})
+      fx.cols.forEach(i=>{const x=r.left+(i+.5)*cell;fire(x,r.top,x,r.bottom)})
+      const size=8+charge*16+Math.sin(ms/30)*2
+      const orb=c.createRadialGradient(hx,hy,0,hx,hy,size)
+      orb.addColorStop(0,'#fff');orb.addColorStop(.45,'rgba(110,230,255,.8)');orb.addColorStop(1,'rgba(110,230,255,0)')
+      c.fillStyle=orb;c.fillRect(hx-size,hy-size,size*2,size*2)
+    }
     const draw=(now:number)=>{
-      const t=Math.min(1,(now-t0)/700),b=fx?(t<.75?fx.placed:fx.board):g.board
+      const ms=now-t0,b=fx?(ms<560?fx.placed:fx.board):g.board
       ctx.clearRect(0,0,480,480);b.forEach((v,i)=>{const x=i%N,y=Math.floor(i/N);cell(x,y,COL[0])
-        if(v)cell(x,y,COL[v],fx?.added.includes(i)?Math.max(.4,back(Math.min(1,t/.35))):1)})
+        if(v)cell(x,y,fx?.hit.has(i)&&ms>430?'#ffffff':COL[v],fx?.added.includes(i)?Math.max(.4,back(Math.min(1,ms/240))):1)})
       const h=target()
       if(h){const ok=fits(g.board,h.p,h.x,h.y);h.p.cells.forEach(([a,c])=>cell(h.x+a,h.y+c,ok?COL[h.p.color]+'99':'#ff385c88'))}
-      if(fx&&fx.hit.size){
-        const len=ease(Math.min(1,Math.max(0,(t-.15)/.55)))*480
-        const beam=(x:number,y:number,w:number,hh:number)=>{ctx.fillStyle='#ff4fd899';ctx.fillRect(x,y,w,hh);ctx.fillStyle='#fff';ctx.fillRect(w>hh?x:x+w/3,w>hh?y+hh/3:y,w>hh?w:w/3,w>hh?hh/3:hh)}
-        // one shared timeline: every beam starts and ends together
-        if(t<.8){fx.rows.forEach(r=>beam(0,r*S+12,len,36));fx.cols.forEach(c=>beam(c*S+12,0,36,len))}
-        if(t>.6)fx.hit.forEach(i=>{const x=i%N*S+30,y=Math.floor(i/N)*S+30,d=(t-.6)*100
-          const cross=fx.rows.includes(Math.floor(i/N))&&fx.cols.includes(i%N)
-          ctx.fillStyle=cross?'#fff':'#ffd9f6';const z=(cross?14:8)*(1-t)*2.5
-          for(const [a,c] of [[1,1],[-1,1],[1,-1],[-1,-1]])ctx.fillRect(x+a*d,y+c*d,z,z)})
-      }
-      if(fx&&t>=1){setFx(null);return}
+      if(fx&&ms>560&&ms<850)fx.hit.forEach(i=>{const x=i%N*S+30,y=Math.floor(i/N)*S+30,d=(ms-560)/5,z=12*(1-(ms-560)/290)
+        ctx.fillStyle='#ffd9f6';for(const [a,c] of [[1,1],[-1,1],[1,-1],[-1,-1]])ctx.fillRect(x+a*d,y+c*d,z,z)})
+      shoot(ms)
+      if(fx&&ms>=(fx.hit.size?850:300)){shoot(9999);setFx(null);return}
       if(fx)id=requestAnimationFrame(draw)
     }
     draw(t0);return()=>cancelAnimationFrame(id)
@@ -89,7 +112,7 @@ function App(){
   }
   if(screen==='lobby')return <>
     <main className={`lobby${intro?' lobby-behind-intro':' lobby-revealed'}`}>
-    <h1>DASH</h1><img src="/faris.gif" alt="Faris"/><p>“Ayo, kita tembak semua baris!”</p>
+    <h1>DASH</h1><img src="/faris/idle.png" alt="Faris"/><p>“Ayo, kita tembak semua baris!”</p>
     <button className="go" onClick={restart}>START GAME</button>{soundBtn}
     <a href="https://www.instagram.com/farishadmade/" target="_blank" rel="noreferrer">FARISHADMADE</a></main>
     {intro&&<CinematicIntro onComplete={completeIntro}/>}
@@ -97,7 +120,8 @@ function App(){
   const held=drag?g.tray[drag.i]:null,u=(cv.current?.clientWidth||320)/N
   return <main>
     <header><b>DASH</b><span>Score {g.score}</span><span>Best {best}</span><button onClick={()=>setScreen('pause')}>Pause</button><button className="fullscreen" onClick={toggleFullscreen}>Full</button></header>
-    <FarisCompanion events={gameEvents}/>
+    <FarisCompanion events={gameEvents} shooting={!!fx?.hit.size}/>
+    <canvas ref={beams} className="beams" aria-hidden="true"/>
     <canvas ref={cv} width={480} height={480}/>
     <div className="tray">{g.tray.map((p,i)=><div key={p?`${i}-${p.color}-${p.cells}`:i} className={drag?.i===i?'slot on':'slot'}
       onPointerDown={e=>{if(!p||fx)return;e.currentTarget.setPointerCapture(e.pointerId);gameEvents.emit('piece:grabbed',{});setDrag({i,x:e.clientX,y:e.clientY,lift:e.pointerType==='touch'?80:0})}}
