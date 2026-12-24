@@ -4,7 +4,14 @@ header{width:100%;display:flex;justify-content:space-between;align-items:center}
 button{font:inherit;color:inherit;background:#26307a;border:0;box-shadow:0 4px 0 #050722;padding:10px 16px;cursor:pointer}.go{background:#ff4fa0}a{color:#4fd8ff}
 .lobby h1{font-size:72px;margin:0;color:#4fd8ff;text-shadow:5px 5px 0 #ff4fa0}.lobby img{width:min(90%,40dvh);image-rendering:pixelated}
 .lane{position:relative;width:100%;height:64px;flex:none}.lane em{position:absolute;right:0;bottom:0}
-.faris{position:absolute;width:60px;height:64px;background:url(/faris.gif) 38% 75%/220px;transition:left .25s steps(6);border:3px solid #4fd8ff}.attack{border-color:#ff4fa0;transform:scale(1.08)}
+.faris{position:absolute;width:60px;height:64px;background:url(/faris.gif) 38% 75%/220px;transition:left .45s cubic-bezier(.34,1.4,.64,1),transform .25s,border-color .2s;border:3px solid #4fd8ff;animation:bob 1.6s ease-in-out infinite}.attack{border-color:#ff4fa0;animation:strike .5s ease-out}
 canvas{width:min(100%,calc(100dvh - 260px));aspect-ratio:1;background:#080b26;border:4px solid #4a57c4;touch-action:none}
 .tray{width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.slot{height:100px;background:#141a4d;touch-action:none;cursor:grab;user-select:none}.slot svg{width:100%;height:100%;pointer-events:none}.on{outline:3px solid #ffcc4d}
 .modal{position:fixed;inset:0;background:#080b26e8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+@keyframes bob{50%{translate:0 -5px}}
+@keyframes strike{25%{transform:scale(.9,1.1) rotate(-6deg)}60%{transform:scale(1.18,.92) rotate(5deg)}}
+.ghost{position:fixed;left:0;top:0;pointer-events:none;z-index:2;opacity:.9;filter:drop-shadow(0 8px 0 #0008);transition:transform .05s linear}
+.slot svg{animation:pop .3s cubic-bezier(.34,1.6,.64,1);transition:scale .15s,opacity .15s}.on svg{scale:.7;opacity:.25}
+@keyframes pop{from{scale:0}}
+button{transition:translate .08s}button:active{translate:0 4px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

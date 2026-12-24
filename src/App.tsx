@@ -6,7 +6,9 @@ import './style.css'
 const COL=['#1b2257','#4fd8ff','#ffcc4d','#ff6fae','#8cf07a'],S=60
 const load=()=>{try{return +(localStorage.getItem('dash-best')||0)}catch{return 0}}
 const fresh=()=>{const board=Array<number>(64).fill(0);return {board,tray:deal(board) as (Piece|null)[],score:0,combo:0}}
-type Fx=NonNullable<ReturnType<typeof place>>
+type Fx=NonNullable<ReturnType<typeof place>>&{added:number[]}
+const ease=(t:number)=>t<.5?4*t*t*t:1-(-2*t+2)**3/2
+const back=(t:number)=>1+2.7*(t-1)**3+1.7*(t-1)**2
 function App(){
   const [screen,setScreen]=useState<'lobby'|'play'|'pause'>('lobby')
   const [g,setG]=useState(fresh),[best,setBest]=useState(load),[sound,setSound]=useState(true)
@@ -23,14 +25,15 @@ function App(){
   useEffect(()=>{
     const ctx=cv.current?.getContext('2d');if(!ctx)return
     let id=0;const t0=performance.now()
-    const cell=(x:number,y:number,color:string)=>{ctx.fillStyle=color;ctx.fillRect(x*S+3,y*S+3,S-6,S-6)}
+    const cell=(x:number,y:number,color:string,k=1)=>{const z=(S-6)*k;ctx.fillStyle=color;ctx.fillRect(x*S+(S-z)/2,y*S+(S-z)/2,z,z)}
     const draw=(now:number)=>{
       const t=Math.min(1,(now-t0)/700),b=fx?(t<.75?fx.placed:fx.board):g.board
-      ctx.clearRect(0,0,480,480);b.forEach((v,i)=>cell(i%N,Math.floor(i/N),COL[v]))
+      ctx.clearRect(0,0,480,480);b.forEach((v,i)=>{const x=i%N,y=Math.floor(i/N);cell(x,y,COL[0])
+        if(v)cell(x,y,COL[v],fx?.added.includes(i)?Math.max(.4,back(Math.min(1,t/.35))):1)})
       const h=target()
       if(h){const ok=fits(g.board,h.p,h.x,h.y);h.p.cells.forEach(([a,c])=>cell(h.x+a,h.y+c,ok?COL[h.p.color]+'99':'#ff385c88'))}
       if(fx&&fx.hit.size){
-        const len=Math.min(1,Math.max(0,(t-.15)/.55))*480
+        const len=ease(Math.min(1,Math.max(0,(t-.15)/.55)))*480
         const beam=(x:number,y:number,w:number,hh:number)=>{ctx.fillStyle='#ff4fd899';ctx.fillRect(x,y,w,hh);ctx.fillStyle='#fff';ctx.fillRect(w>hh?x:x+w/3,w>hh?y+hh/3:y,w>hh?w:w/3,w>hh?hh/3:hh)}
         // one shared timeline: every beam starts and ends together
         if(t<.8){fx.rows.forEach(r=>beam(0,r*S+12,len,36));fx.cols.forEach(c=>beam(c*S+12,0,36,len))}
@@ -57,7 +60,7 @@ function App(){
     const r=place(g.board,h.p,h.x,h.y,g.combo);if(!r)return
     const tray=g.tray.map((p,i)=>i===drag!.i?null:p),score=g.score+r.points
     setG({board:r.board,score,combo:r.combo,tray:tray.some(Boolean)?tray:deal(r.board)})
-    setFx(r);sfx(r.hit.size?'clear':'place');if(r.combo>1||r.rows.length+r.cols.length>1)sfx('combo')
+    setFx({...r,added:h.p.cells.map(([x,y])=>(h.y+y)*N+h.x+x)});sfx(r.hit.size?'clear':'place');if(r.combo>1||r.rows.length+r.cols.length>1)sfx('combo')
     if(score>best){setBest(score);try{localStorage.setItem('dash-best',''+score)}catch{}}
   }
   const restart=()=>{setG(fresh());setFx(null);setScreen('play')}
@@ -66,17 +69,20 @@ function App(){
     <h1>DASH</h1><img src="/faris.gif" alt="Faris"/><p>“Ayo, kita tembak semua baris!”</p>
     <button className="go" onClick={restart}>START GAME</button>{soundBtn}
     <a href="https://www.instagram.com/farishadmade/" target="_blank" rel="noreferrer">FARISHADMADE</a></main>
+  const held=drag?g.tray[drag.i]:null,u=(cv.current?.clientWidth||320)/N
   const l=fx?fx.rows.length+fx.cols.length:0
   const pos=!l?'10%':fx!.rows.length&&fx!.cols.length?'50%':fx!.rows.length?'0%':'80%'
   return <main>
     <header><b>DASH</b><span>Score {g.score}</span><span>Best {best}</span><button onClick={()=>setScreen('pause')}>Pause</button></header>
     <div className="lane"><div className={l?'faris attack':'faris'} style={{left:pos}}/><em>{over?'Yah, habis!':l>1?'Laser ganda!':l?'Kena!':'Pikir dulu...'}</em></div>
     <canvas ref={cv} width={480} height={480}/>
-    <div className="tray">{g.tray.map((p,i)=><div key={i} className={drag?.i===i?'slot on':'slot'}
+    <div className="tray">{g.tray.map((p,i)=><div key={p?`${i}-${p.color}-${p.cells}`:i} className={drag?.i===i?'slot on':'slot'}
       onPointerDown={e=>{if(!p||fx)return;e.currentTarget.setPointerCapture(e.pointerId);setDrag({i,x:e.clientX,y:e.clientY,lift:e.pointerType==='touch'?80:0})}}
       onPointerMove={e=>drag&&setDrag({...drag,x:e.clientX,y:e.clientY})} onPointerUp={drop} onPointerCancel={()=>setDrag(null)}>
       {p&&<svg viewBox="0 0 5 5">{p.cells.map(([x,y])=><rect key={x+','+y} x={x+(5-1-Math.max(...p.cells.map(a=>a[0])))/2+.05} y={y+(5-1-Math.max(...p.cells.map(a=>a[1])))/2+.05} width=".9" height=".9" fill={COL[p.color]}/>)}</svg>}
     </div>)}</div>
+    {held&&<svg className="ghost" viewBox="0 0 5 5" style={{width:u*5,height:u*5,transform:`translate3d(${drag!.x-u*(Math.max(...held.cells.map(a=>a[0]))+1)/2}px,${drag!.y-drag!.lift-u*(Math.max(...held.cells.map(a=>a[1]))+1)/2}px,0)`}}>
+      {held.cells.map(([x,y])=><rect key={x+','+y} x={x+.05} y={y+.05} width=".9" height=".9" fill={COL[held.color]}/>)}</svg>}
     {(screen==='pause'||over)&&<div className="modal">
       <h2>{over?'GAME OVER':'PAUSED'}</h2><p>Score {g.score} · Best {best}</p>
       {!over&&<button className="go" onClick={()=>setScreen('play')}>Resume</button>}
