@@ -18,10 +18,14 @@ async function start(n:Sfx,vol:number,repeat=false){
 export const unlock=()=>{init()}
 export const sfx=(n:Sfx)=>{if(on)start(n,n==='click'?.25:.6)}
 export async function alarm(active:boolean){
+  if(!on){wantAlarm=false;loop?.stop();loop=undefined;return}
   if(active===wantAlarm)return
   wantAlarm=active;loop?.stop();loop=undefined
   if(!active)return
   const s=await start('alarm',.18,true)
   if(!wantAlarm||loop)s?.stop();else loop=s
 }
-export const setSoundOn=(v:boolean)=>{on=v}
+export const setSoundOn=(v:boolean)=>{
+  on=v
+  if(!v){wantAlarm=false;loop?.stop();loop=undefined}
+}

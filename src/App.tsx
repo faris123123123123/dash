@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {N,Piece,deal,place,fits,canPlace} from './logic'
 import {sfx,alarm,unlock,setSoundOn} from './audio'
+import CinematicIntro from './intro'
 import './style.css'
 const COL=['#1b2257','#4fd8ff','#ffcc4d','#ff6fae','#8cf07a'],S=60
 const load=()=>{try{return +(localStorage.getItem('dash-best')||0)}catch{return 0}}
@@ -11,16 +12,20 @@ const ease=(t:number)=>t<.5?4*t*t*t:1-(-2*t+2)**3/2
 const back=(t:number)=>1+2.7*(t-1)**3+1.7*(t-1)**2
 function App(){
   const [screen,setScreen]=useState<'lobby'|'play'|'pause'>('lobby')
+  const [intro,setIntro]=useState(()=>{
+    try{return sessionStorage.getItem('dash-cinematic')!=='seen'}
+    catch{return true}
+  })
   const [g,setG]=useState(fresh),[best,setBest]=useState(load),[sound,setSound]=useState(true)
   const [drag,setDrag]=useState<{i:number,x:number,y:number,lift:number}|null>(null)
   const [fx,setFx]=useState<Fx|null>(null)
   const cv=useRef<HTMLCanvasElement>(null)
   const over=!fx&&!g.tray.some(p=>p&&canPlace(g.board,p))
-  const target=()=>{
-    const p=drag&&g.tray[drag.i];if(!p||!cv.current)return null
+  const target=(position=drag)=>{
+    const p=position&&g.tray[position.i];if(!p||!cv.current)return null
     const r=cv.current.getBoundingClientRect(),c=r.width/N
     const w=Math.max(...p.cells.map(a=>a[0]))+1,h=Math.max(...p.cells.map(a=>a[1]))+1
-    return {p,x:Math.round((drag!.x-r.left)/c-w/2),y:Math.round((drag!.y-drag!.lift-r.top)/c-h/2)}
+    return {p,x:Math.round((position.x-r.left)/c-w/2),y:Math.round((position.y-position.lift-r.top)/c-h/2)}
   }
   useEffect(()=>{
     const ctx=cv.current?.getContext('2d');if(!ctx)return
@@ -55,8 +60,8 @@ function App(){
     document.addEventListener('click',tap);document.addEventListener('pointerdown',unlock)
     return()=>{document.removeEventListener('click',tap);document.removeEventListener('pointerdown',unlock)}
   },[])
-  const drop=()=>{
-    const h=target();setDrag(null);if(!h)return
+  const drop=(position=drag)=>{
+    const h=target(position);setDrag(null);if(!h)return
     const r=place(g.board,h.p,h.x,h.y,g.combo);if(!r)return
     const tray=g.tray.map((p,i)=>i===drag!.i?null:p),score=g.score+r.points
     setG({board:r.board,score,combo:r.combo,tray:tray.some(Boolean)?tray:deal(r.board)})
@@ -64,21 +69,32 @@ function App(){
     if(score>best){setBest(score);try{localStorage.setItem('dash-best',''+score)}catch{}}
   }
   const restart=()=>{setG(fresh());setFx(null);setScreen('play')}
+  const toggleFullscreen=()=>{
+    if(document.fullscreenElement){void document.exitFullscreen()}
+    else void document.documentElement.requestFullscreen?.()
+  }
   const soundBtn=<button onClick={()=>setSound(!sound)}>Sound: {sound?'On':'Off'}</button>
-  if(screen==='lobby')return <main className="lobby">
+  const completeIntro=()=>{
+    setIntro(false)
+    try{sessionStorage.setItem('dash-cinematic','seen')}catch{}
+  }
+  if(screen==='lobby')return <>
+    <main className={`lobby${intro?' lobby-behind-intro':' lobby-revealed'}`}>
     <h1>DASH</h1><img src="/faris.gif" alt="Faris"/><p>“Ayo, kita tembak semua baris!”</p>
     <button className="go" onClick={restart}>START GAME</button>{soundBtn}
     <a href="https://www.instagram.com/farishadmade/" target="_blank" rel="noreferrer">FARISHADMADE</a></main>
+    {intro&&<CinematicIntro onComplete={completeIntro}/>}
+  </>
   const held=drag?g.tray[drag.i]:null,u=(cv.current?.clientWidth||320)/N
   const l=fx?fx.rows.length+fx.cols.length:0
   const pos=!l?'10%':fx!.rows.length&&fx!.cols.length?'50%':fx!.rows.length?'0%':'80%'
   return <main>
-    <header><b>DASH</b><span>Score {g.score}</span><span>Best {best}</span><button onClick={()=>setScreen('pause')}>Pause</button></header>
-    <div className="lane"><div className={l?'faris attack':'faris'} style={{left:pos}}/><em>{over?'Yah, habis!':l>1?'Laser ganda!':l?'Kena!':'Pikir dulu...'}</em></div>
+    <header><b>DASH</b><span>Score {g.score}</span><span>Best {best}</span><button onClick={()=>setScreen('pause')}>Pause</button><button className="fullscreen" onClick={toggleFullscreen}>Full</button></header>
+    <div className="lane"><div className={over?'faris gameover':l?'faris attack':drag?'faris thinking':'faris'} style={{left:pos}}/><em>{over?'Yah, habis!':l>1?'Laser ganda!':l?'Kena!':'Pikir dulu...'}</em></div>
     <canvas ref={cv} width={480} height={480}/>
     <div className="tray">{g.tray.map((p,i)=><div key={p?`${i}-${p.color}-${p.cells}`:i} className={drag?.i===i?'slot on':'slot'}
       onPointerDown={e=>{if(!p||fx)return;e.currentTarget.setPointerCapture(e.pointerId);setDrag({i,x:e.clientX,y:e.clientY,lift:e.pointerType==='touch'?80:0})}}
-      onPointerMove={e=>drag&&setDrag({...drag,x:e.clientX,y:e.clientY})} onPointerUp={drop} onPointerCancel={()=>setDrag(null)}>
+      onPointerMove={e=>{if(drag){e.preventDefault();setDrag({...drag,x:e.clientX,y:e.clientY})}}} onPointerUp={e=>{if(drag)drop({...drag,x:e.clientX,y:e.clientY})}} onPointerCancel={()=>setDrag(null)}>
       {p&&<svg viewBox="0 0 5 5">{p.cells.map(([x,y])=><rect key={x+','+y} x={x+(5-1-Math.max(...p.cells.map(a=>a[0])))/2+.05} y={y+(5-1-Math.max(...p.cells.map(a=>a[1])))/2+.05} width=".9" height=".9" fill={COL[p.color]}/>)}</svg>}
     </div>)}</div>
     {held&&<svg className="ghost" viewBox="0 0 5 5" style={{width:u*5,height:u*5,transform:`translate3d(${drag!.x-u*(Math.max(...held.cells.map(a=>a[0]))+1)/2}px,${drag!.y-drag!.lift-u*(Math.max(...held.cells.map(a=>a[1]))+1)/2}px,0)`}}>
