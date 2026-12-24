@@ -1,0 +1,87 @@
+import {useEffect,useRef,useState} from 'react'
+import {createRoot} from 'react-dom/client'
+import {N,Piece,deal,place,fits,canPlace} from './logic'
+import {sfx,alarm,unlock,setSoundOn} from './audio'
+import './style.css'
+const COL=['#1b2257','#4fd8ff','#ffcc4d','#ff6fae','#8cf07a'],S=60
+const load=()=>{try{return +(localStorage.getItem('dash-best')||0)}catch{return 0}}
+const fresh=()=>{const board=Array<number>(64).fill(0);return {board,tray:deal(board) as (Piece|null)[],score:0,combo:0}}
+type Fx=NonNullable<ReturnType<typeof place>>
+function App(){
+  const [screen,setScreen]=useState<'lobby'|'play'|'pause'>('lobby')
+  const [g,setG]=useState(fresh),[best,setBest]=useState(load),[sound,setSound]=useState(true)
+  const [drag,setDrag]=useState<{i:number,x:number,y:number,lift:number}|null>(null)
+  const [fx,setFx]=useState<Fx|null>(null)
+  const cv=useRef<HTMLCanvasElement>(null)
+  const over=!fx&&!g.tray.some(p=>p&&canPlace(g.board,p))
+  const target=()=>{
+    const p=drag&&g.tray[drag.i];if(!p||!cv.current)return null
+    const r=cv.current.getBoundingClientRect(),c=r.width/N
+    const w=Math.max(...p.cells.map(a=>a[0]))+1,h=Math.max(...p.cells.map(a=>a[1]))+1
+    return {p,x:Math.round((drag!.x-r.left)/c-w/2),y:Math.round((drag!.y-drag!.lift-r.top)/c-h/2)}
+  }
+  useEffect(()=>{
+    const ctx=cv.current?.getContext('2d');if(!ctx)return
+    let id=0;const t0=performance.now()
+    const cell=(x:number,y:number,color:string)=>{ctx.fillStyle=color;ctx.fillRect(x*S+3,y*S+3,S-6,S-6)}
+    const draw=(now:number)=>{
+      const t=Math.min(1,(now-t0)/700),b=fx?(t<.75?fx.placed:fx.board):g.board
+      ctx.clearRect(0,0,480,480);b.forEach((v,i)=>cell(i%N,Math.floor(i/N),COL[v]))
+      const h=target()
+      if(h){const ok=fits(g.board,h.p,h.x,h.y);h.p.cells.forEach(([a,c])=>cell(h.x+a,h.y+c,ok?COL[h.p.color]+'99':'#ff385c88'))}
+      if(fx&&fx.hit.size){
+        const len=Math.min(1,Math.max(0,(t-.15)/.55))*480
+        const beam=(x:number,y:number,w:number,hh:number)=>{ctx.fillStyle='#ff4fd899';ctx.fillRect(x,y,w,hh);ctx.fillStyle='#fff';ctx.fillRect(w>hh?x:x+w/3,w>hh?y+hh/3:y,w>hh?w:w/3,w>hh?hh/3:hh)}
+        // one shared timeline: every beam starts and ends together
+        if(t<.8){fx.rows.forEach(r=>beam(0,r*S+12,len,36));fx.cols.forEach(c=>beam(c*S+12,0,36,len))}
+        if(t>.6)fx.hit.forEach(i=>{const x=i%N*S+30,y=Math.floor(i/N)*S+30,d=(t-.6)*100
+          const cross=fx.rows.includes(Math.floor(i/N))&&fx.cols.includes(i%N)
+          ctx.fillStyle=cross?'#fff':'#ffd9f6';const z=(cross?14:8)*(1-t)*2.5
+          for(const [a,c] of [[1,1],[-1,1],[1,-1],[-1,-1]])ctx.fillRect(x+a*d,y+c*d,z,z)})
+      }
+      if(fx&&t>=1){setFx(null);return}
+      if(fx)id=requestAnimationFrame(draw)
+    }
+    draw(t0);return()=>cancelAnimationFrame(id)
+  },[g,drag,fx,screen])
+  const danger=sound&&screen==='play'&&!over&&g.board.filter(Boolean).length>=40
+  useEffect(()=>{setSoundOn(sound);alarm(danger)},[sound,danger])
+  useEffect(()=>{if(over&&screen==='play')sfx('lose')},[over])
+  useEffect(()=>{
+    const tap=(e:Event)=>{unlock();if((e.target as Element).closest('button'))sfx('click')}
+    document.addEventListener('click',tap);document.addEventListener('pointerdown',unlock)
+    return()=>{document.removeEventListener('click',tap);document.removeEventListener('pointerdown',unlock)}
+  },[])
+  const drop=()=>{
+    const h=target();setDrag(null);if(!h)return
+    const r=place(g.board,h.p,h.x,h.y,g.combo);if(!r)return
+    const tray=g.tray.map((p,i)=>i===drag!.i?null:p),score=g.score+r.points
+    setG({board:r.board,score,combo:r.combo,tray:tray.some(Boolean)?tray:deal(r.board)})
+    setFx(r);sfx(r.hit.size?'clear':'place');if(r.combo>1||r.rows.length+r.cols.length>1)sfx('combo')
+    if(score>best){setBest(score);try{localStorage.setItem('dash-best',''+score)}catch{}}
+  }
+  const restart=()=>{setG(fresh());setFx(null);setScreen('play')}
+  const soundBtn=<button onClick={()=>setSound(!sound)}>Sound: {sound?'On':'Off'}</button>
+  if(screen==='lobby')return <main className="lobby">
+    <h1>DASH</h1><img src="/faris.gif" alt="Faris"/><p>“Ayo, kita tembak semua baris!”</p>
+    <button className="go" onClick={restart}>START GAME</button>{soundBtn}
+    <a href="https://www.instagram.com/farishadmade/" target="_blank" rel="noreferrer">FARISHADMADE</a></main>
+  const l=fx?fx.rows.length+fx.cols.length:0
+  const pos=!l?'10%':fx!.rows.length&&fx!.cols.length?'50%':fx!.rows.length?'0%':'80%'
+  return <main>
+    <header><b>DASH</b><span>Score {g.score}</span><span>Best {best}</span><button onClick={()=>setScreen('pause')}>Pause</button></header>
+    <div className="lane"><div className={l?'faris attack':'faris'} style={{left:pos}}/><em>{over?'Yah, habis!':l>1?'Laser ganda!':l?'Kena!':'Pikir dulu...'}</em></div>
+    <canvas ref={cv} width={480} height={480}/>
+    <div className="tray">{g.tray.map((p,i)=><div key={i} className={drag?.i===i?'slot on':'slot'}
+      onPointerDown={e=>{if(!p||fx)return;e.currentTarget.setPointerCapture(e.pointerId);setDrag({i,x:e.clientX,y:e.clientY,lift:e.pointerType==='touch'?80:0})}}
+      onPointerMove={e=>drag&&setDrag({...drag,x:e.clientX,y:e.clientY})} onPointerUp={drop} onPointerCancel={()=>setDrag(null)}>
+      {p&&<svg viewBox="0 0 5 5">{p.cells.map(([x,y])=><rect key={x+','+y} x={x+(5-1-Math.max(...p.cells.map(a=>a[0])))/2+.05} y={y+(5-1-Math.max(...p.cells.map(a=>a[1])))/2+.05} width=".9" height=".9" fill={COL[p.color]}/>)}</svg>}
+    </div>)}</div>
+    {(screen==='pause'||over)&&<div className="modal">
+      <h2>{over?'GAME OVER':'PAUSED'}</h2><p>Score {g.score} · Best {best}</p>
+      {!over&&<button className="go" onClick={()=>setScreen('play')}>Resume</button>}
+      <button onClick={restart}>{over?'Play Again':'Restart'}</button>{soundBtn}
+      <button onClick={()=>setScreen('lobby')}>Main Menu</button></div>}
+  </main>
+}
+createRoot(document.getElementById('root')!).render(<App/>)
