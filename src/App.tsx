@@ -3,6 +3,8 @@ import {createRoot} from 'react-dom/client'
 import {N,Piece,deal,place,fits,canPlace} from './logic'
 import {sfx,alarm,unlock,setSoundOn} from './audio'
 import CinematicIntro from './intro'
+import FarisCompanion from './FarisCompanion'
+import {gameEvents} from './game-events'
 import './style.css'
 const COL=['#1b2257','#4fd8ff','#ffcc4d','#ff6fae','#8cf07a'],S=60
 const load=()=>{try{return +(localStorage.getItem('dash-best')||0)}catch{return 0}}
@@ -54,7 +56,12 @@ function App(){
   },[g,drag,fx,screen])
   const danger=sound&&screen==='play'&&!over&&g.board.filter(Boolean).length>=40
   useEffect(()=>{setSoundOn(sound);alarm(danger)},[sound,danger])
-  useEffect(()=>{if(over&&screen==='play')sfx('lose')},[over])
+  useEffect(()=>{
+    if(over&&screen==='play'){
+      sfx('lose')
+      gameEvents.emit('game:over',{score:g.score})
+    }
+  },[over,screen,g.score])
   useEffect(()=>{
     const tap=(e:Event)=>{unlock();if((e.target as Element).closest('button'))sfx('click')}
     document.addEventListener('click',tap);document.addEventListener('pointerdown',unlock)
@@ -66,9 +73,11 @@ function App(){
     const tray=g.tray.map((p,i)=>i===drag!.i?null:p),score=g.score+r.points
     setG({board:r.board,score,combo:r.combo,tray:tray.some(Boolean)?tray:deal(r.board)})
     setFx({...r,added:h.p.cells.map(([x,y])=>(h.y+y)*N+h.x+x)});sfx(r.hit.size?'clear':'place');if(r.combo>1||r.rows.length+r.cols.length>1)sfx('combo')
+    gameEvents.emit('board:danger',{active:r.board.filter(Boolean).length>=40})
+    gameEvents.emit('piece:placed',{rows:r.rows.length,columns:r.cols.length,combo:r.combo,score})
     if(score>best){setBest(score);try{localStorage.setItem('dash-best',''+score)}catch{}}
   }
-  const restart=()=>{setG(fresh());setFx(null);setScreen('play')}
+  const restart=()=>{setG(fresh());setFx(null);gameEvents.emit('session:started',{});setScreen('play')}
   const toggleFullscreen=()=>{
     if(document.fullscreenElement){void document.exitFullscreen()}
     else void document.documentElement.requestFullscreen?.()
@@ -86,14 +95,12 @@ function App(){
     {intro&&<CinematicIntro onComplete={completeIntro}/>}
   </>
   const held=drag?g.tray[drag.i]:null,u=(cv.current?.clientWidth||320)/N
-  const l=fx?fx.rows.length+fx.cols.length:0
-  const pos=!l?'10%':fx!.rows.length&&fx!.cols.length?'50%':fx!.rows.length?'0%':'80%'
   return <main>
     <header><b>DASH</b><span>Score {g.score}</span><span>Best {best}</span><button onClick={()=>setScreen('pause')}>Pause</button><button className="fullscreen" onClick={toggleFullscreen}>Full</button></header>
-    <div className="lane"><div className={over?'faris gameover':l?'faris attack':drag?'faris thinking':'faris'} style={{left:pos}}/><em>{over?'Yah, habis!':l>1?'Laser ganda!':l?'Kena!':'Pikir dulu...'}</em></div>
+    <FarisCompanion events={gameEvents}/>
     <canvas ref={cv} width={480} height={480}/>
     <div className="tray">{g.tray.map((p,i)=><div key={p?`${i}-${p.color}-${p.cells}`:i} className={drag?.i===i?'slot on':'slot'}
-      onPointerDown={e=>{if(!p||fx)return;e.currentTarget.setPointerCapture(e.pointerId);setDrag({i,x:e.clientX,y:e.clientY,lift:e.pointerType==='touch'?80:0})}}
+      onPointerDown={e=>{if(!p||fx)return;e.currentTarget.setPointerCapture(e.pointerId);gameEvents.emit('piece:grabbed',{});setDrag({i,x:e.clientX,y:e.clientY,lift:e.pointerType==='touch'?80:0})}}
       onPointerMove={e=>{if(drag){e.preventDefault();setDrag({...drag,x:e.clientX,y:e.clientY})}}} onPointerUp={e=>{if(drag)drop({...drag,x:e.clientX,y:e.clientY})}} onPointerCancel={()=>setDrag(null)}>
       {p&&<svg viewBox="0 0 5 5">{p.cells.map(([x,y])=><rect key={x+','+y} x={x+(5-1-Math.max(...p.cells.map(a=>a[0])))/2+.05} y={y+(5-1-Math.max(...p.cells.map(a=>a[1])))/2+.05} width=".9" height=".9" fill={COL[p.color]}/>)}</svg>}
     </div>)}</div>

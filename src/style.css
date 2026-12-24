@@ -7,7 +7,7 @@ button{font:inherit;color:inherit;background:#26307a;border:0;border-radius:6px;
 .fullscreen{padding:8px 10px}
 .lobby h1{font-size:72px;margin:0;color:#4fd8ff;text-shadow:5px 5px 0 #ff4fa0}.lobby img{width:min(90%,40dvh);image-rendering:pixelated}
 .lane{position:relative;width:100%;height:64px;flex:none}.lane em{position:absolute;right:0;bottom:0}
-.faris{position:absolute;width:60px;height:64px;background:url(/faris.gif) 38% 75%/220px;transition:left .45s cubic-bezier(.34,1.4,.64,1),transform .25s,border-color .2s;border:3px solid #4fd8ff;animation:bob 1.6s ease-in-out infinite}.attack{border-color:#ff4fa0;animation:strike .5s ease-out}
+.faris{position:absolute;width:60px;height:64px;background:url(/faris.gif) 38% 75%/220px;transition:transform .25s,filter .25s,border-color .2s;border:3px solid #4fd8ff;animation:bob 1.6s ease-in-out infinite}.faris.thinking{filter:brightness(1.15);animation:farisThinking 800ms ease-in-out infinite}.faris.cheering{border-color:#8cf07a;animation:farisCheer 500ms ease-in-out 2}.faris.attacking{border-color:#ff4fa0;animation:strike .5s ease-out}.faris.celebrating{border-color:#ffcc4d;animation:farisCelebrate 450ms ease-in-out 3}.faris.danger{border-color:#ff385c;filter:drop-shadow(0 0 8px #ff385c);animation:farisDanger 600ms ease-in-out infinite}.faris.gameover{border-color:#8a91b8;filter:grayscale(.8)}
 canvas{width:min(100%,calc(100dvh - 260px));aspect-ratio:1;background:#080b26;border:4px solid #4a57c4;touch-action:none;box-shadow:0 12px 30px #05072280}
 @keyframes bob{50%{translate:0 -5px}}
 @keyframes strike{25%{transform:scale(.9,1.1) rotate(-6deg)}60%{transform:scale(1.18,.92) rotate(5deg)}}
@@ -18,6 +18,7 @@ canvas{width:min(100%,calc(100dvh - 260px));aspect-ratio:1;background:#080b26;bo
 .drag-ghost{position:fixed;width:120px;height:120px;transform:translate(-50%, -50%) scale(1.08);filter:drop-shadow(0 16px 12px #050722cc);pointer-events:none;z-index:30;will-change:left,top,transform}.drag-ghost svg{width:100%;height:100%}
 .modal{position:fixed;inset:0;background:#080b26e8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:40;animation:modalEnter 180ms ease-out}
 @keyframes farisIdle{50%{transform:translateY(-2px)}}@keyframes farisThinking{50%{transform:rotate(2deg) translateY(-5px)}}@keyframes farisAttack{50%{transform:scale(1.12) translateY(-4px)}}@keyframes trayEnter{from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:none}}@keyframes modalEnter{from{opacity:0}to{opacity:1}}
+@keyframes farisCheer{50%{transform:translateY(-8px) rotate(4deg)}}@keyframes farisCelebrate{50%{transform:scale(1.12) rotate(-5deg)}}@keyframes farisDanger{50%{transform:translateX(-3px)}}
 @media (orientation:landscape) and (max-height:600px){main{width:min(760px,100%);padding:6px 10px;display:grid;grid-template-columns:minmax(220px,1fr) minmax(180px,260px);grid-template-rows:44px minmax(0,1fr);gap:6px}header{grid-column:1/-1}canvas{width:min(100%,calc(100dvh - 66px));grid-column:1;grid-row:2}.lane{grid-column:2;grid-row:2;align-self:start}.tray{grid-column:2;grid-row:2;align-self:end}.slot{height:82px}.modal{grid-column:1/-1}}
 
 .cinematic{position:fixed;inset:0;z-index:100;overflow:hidden;background:#050718;color:#efffff;pointer-events:auto}
