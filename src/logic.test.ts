@@ -1,7 +1,16 @@
 import {expect,test} from 'vitest'
-import {nearestPlacement,place,toPiece,N} from './logic'
+import {canPlace,deal,nearestPlacement,place,toPiece,N} from './logic'
 const empty=()=>Array(64).fill(0)
 test('invalid placement',()=>expect(place(empty(),toPiece('##'),7,0,0)).toBeNull())
+test('deal includes two playable pieces when the board has a legal placement',()=>{
+  const b=Array.from({length:N*N},(_,i)=>i?1:0)
+  const tray=deal(b,()=>0.1)
+  expect(tray.filter(p=>canPlace(b,p))).toHaveLength(2)
+})
+test('deal cannot make pieces playable when the board is full',()=>{
+  const b=Array(N*N).fill(1)
+  expect(deal(b,()=>0).some(p=>canPlace(b,p))).toBe(false)
+})
 test('nearest placement snaps an invalid drop to the closest legal slot',()=>{
   const b=empty();b[0]=1
   expect(nearestPlacement(b,toPiece('#'),0,0)).toEqual({x:1,y:0})

@@ -2,7 +2,7 @@
 
 ## Implemented flow
 
-`src/logic.ts` calculates placements, clears, score deltas, and combos without depending on React. `src/App.tsx` applies those results to the session and emits typed gameplay events through `src/game-events.ts`. `src/faris.ts` maps those events to temporary or persistent character states; `src/FarisCompanion.tsx` renders the current state and dialogue.
+`src/logic.ts` calculates placements, clears, score deltas, and combos without depending on React. When at least one shape can be placed, each new tray includes at least two playable pieces. `src/App.tsx` applies those results to the session and emits typed gameplay events through `src/game-events.ts`. `src/faris.ts` maps those events to temporary or persistent character states; `src/FarisCompanion.tsx` renders the current state and dialogue.
 
 The board canvas remains a presentation layer inside `App.tsx`. It draws the committed board and the visual clear effect from the placement result. It does not decide whether a placement or clear is valid.
 

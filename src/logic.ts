@@ -21,7 +21,8 @@ export function deal(b:Board,rnd=Math.random):Piece[]{
   const all=SHAPES.map(s=>toPiece(s))
   const pick=(l:Piece[])=>({...l[Math.floor(rnd()*l.length)],color:1+Math.floor(rnd()*4)})
   const ok=all.filter(p=>canPlace(b,p))
-  return [pick(ok.length?ok:all),pick(all),pick(all)] // at least one can be placed
+  const playable=ok.length?ok:all
+  return [pick(playable),pick(playable),pick(all)]
 }
 export function place(b:Board,p:Piece,x:number,y:number,combo:number){
   if(!fits(b,p,x,y))return null
