@@ -24,6 +24,7 @@ function App(){
   const [fx,setFx]=useState<Fx|null>(null)
   const cv=useRef<HTMLCanvasElement>(null)
   const beams=useRef<HTMLCanvasElement>(null)
+  const shotStart=useRef(new WeakMap<object,number>())
   const over=!fx&&!g.tray.some(p=>p&&canPlace(g.board,p))
   const target=(position=drag)=>{
     const p=position&&g.tray[position.i];if(!p||!cv.current)return null
@@ -33,7 +34,7 @@ function App(){
   }
   useEffect(()=>{
     const ctx=cv.current?.getContext('2d');if(!ctx)return
-    let id=0;const t0=performance.now()
+    let id=0;const t0=fx?(shotStart.current.get(fx)??shotStart.current.set(fx,performance.now()).get(fx)!):performance.now()
     const cell=(x:number,y:number,color:string,k=1)=>{const z=(S-6)*k;ctx.fillStyle=color;ctx.fillRect(x*S+(S-z)/2,y*S+(S-z)/2,z,z)}
     // Full-screen layer: every beam starts at Faris's palm, then sweeps its line.
     const shoot=(ms:number)=>{
@@ -64,7 +65,7 @@ function App(){
       c.fillStyle=orb;c.fillRect(hx-size,hy-size,size*2,size*2)
     }
     const draw=(now:number)=>{
-      const ms=now-t0,b=fx?(ms<560?fx.placed:fx.board):g.board
+      const ms=fx?(now-t0)*1.3:0,b=fx?(ms<560?fx.placed:fx.board):g.board
       ctx.clearRect(0,0,480,480);b.forEach((v,i)=>{const x=i%N,y=Math.floor(i/N);cell(x,y,COL[0])
         if(v)cell(x,y,fx?.hit.has(i)&&ms>430?'#ffffff':COL[v],fx?.added.includes(i)?Math.max(.4,back(Math.min(1,ms/240))):1)})
       const h=target()
@@ -75,7 +76,7 @@ function App(){
       if(fx&&ms>=(fx.hit.size?850:300)){shoot(9999);setFx(null);return}
       if(fx)id=requestAnimationFrame(draw)
     }
-    draw(t0);return()=>cancelAnimationFrame(id)
+    draw(performance.now());return()=>cancelAnimationFrame(id)
   },[g,drag,fx,screen])
   const danger=sound&&screen==='play'&&!over&&g.board.filter(Boolean).length>=40
   useEffect(()=>{setSoundOn(sound);alarm(danger)},[sound,danger])
@@ -124,7 +125,7 @@ function App(){
     <canvas ref={beams} className="beams" aria-hidden="true"/>
     <canvas ref={cv} width={480} height={480}/>
     <div className="tray">{g.tray.map((p,i)=><div key={p?`${i}-${p.color}-${p.cells}`:i} className={drag?.i===i?'slot on':'slot'}
-      onPointerDown={e=>{if(!p||fx)return;e.currentTarget.setPointerCapture(e.pointerId);gameEvents.emit('piece:grabbed',{});setDrag({i,x:e.clientX,y:e.clientY,lift:e.pointerType==='touch'?80:0})}}
+      onPointerDown={e=>{if(!p)return;e.currentTarget.setPointerCapture(e.pointerId);gameEvents.emit('piece:grabbed',{});setDrag({i,x:e.clientX,y:e.clientY,lift:e.pointerType==='touch'?80:0})}}
       onPointerMove={e=>{if(drag){e.preventDefault();setDrag({...drag,x:e.clientX,y:e.clientY})}}} onPointerUp={e=>{if(drag)drop({...drag,x:e.clientX,y:e.clientY})}} onPointerCancel={()=>setDrag(null)}>
       {p&&<svg viewBox="0 0 5 5">{p.cells.map(([x,y])=><rect key={x+','+y} x={x+(5-1-Math.max(...p.cells.map(a=>a[0])))/2+.05} y={y+(5-1-Math.max(...p.cells.map(a=>a[1])))/2+.05} width=".9" height=".9" fill={COL[p.color]}/>)}</svg>}
     </div>)}</div>
